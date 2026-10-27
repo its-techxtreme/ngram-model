@@ -86,5 +86,46 @@ class TestCounts(unittest.TestCase):
         self.assertNotIn(("nope",), m.counts)
 
 
+class TestProb(unittest.TestCase):
+    def test_mle_bigram(self):
+        m = NGram(2)
+        m.train("the cat sat")
+        m.train("the cat ran")
+        self.assertAlmostEqual(m.prob("cat", ("the",)), 1.0)
+        self.assertAlmostEqual(m.prob("sat", ("cat",)), 0.5)
+        self.assertAlmostEqual(m.prob("ran", ("cat",)), 0.5)
+        self.assertEqual(m.prob("dog", ("the",)), 0.0)
+
+    def test_unseen_context_is_zero(self):
+        m = NGram(2)
+        m.train("the cat")
+        self.assertEqual(m.prob("cat", ("dog",)), 0.0)
+
+    def test_unigram_probs(self):
+        m = NGram(1)
+        m.train("a b a")
+        # a a b and the end token, 4 events
+        self.assertAlmostEqual(m.prob("a", ()), 0.5)
+        self.assertAlmostEqual(m.prob("b", ("ignored",)), 0.25)
+        self.assertAlmostEqual(m.prob(END, ()), 0.25)
+
+    def test_known_context_sums_to_one(self):
+        m = NGram(3)
+        m.train("the cat sat on the mat")
+        ctx = ("the", "cat")
+        got = m.prob("sat", ctx) + m.prob("mat", ctx) + m.prob(END, ctx)
+        self.assertAlmostEqual(got, 1.0)
+
+    def test_long_context_gets_trimmed(self):
+        m = NGram(2)
+        m.train("the cat")
+        self.assertAlmostEqual(m.prob("cat", ("xx", "the")), 1.0)
+
+    def test_short_context_pads_with_start(self):
+        m = NGram(3)
+        m.train("hi there")
+        self.assertAlmostEqual(m.prob("hi", ()), 1.0)
+
+
 if __name__ == "__main__":
     unittest.main()

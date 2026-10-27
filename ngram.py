@@ -46,3 +46,26 @@ class NGram:
         if not bag:
             return 0
         return bag.get(word, 0)
+
+    def _ctx(self, context):
+        if context is None:
+            context = ()
+        if self.n == 1:
+            return ()
+        ctx = tuple(context)
+        need = self.n - 1
+        if len(ctx) < need:
+            ctx = (START,) * (need - len(ctx)) + ctx
+        elif len(ctx) > need:
+            ctx = ctx[-need:]
+        return ctx
+
+    def prob(self, word, context):
+        # plain mle. unseen stuff is 0 and thats a problem for later
+        ctx = self._ctx(context)
+        tot = self.ctx_tot.get(ctx, 0)
+        if tot == 0:
+            return 0.0
+        bag = self.counts.get(ctx)
+        c = 0 if bag is None else bag.get(word, 0)
+        return c / tot
