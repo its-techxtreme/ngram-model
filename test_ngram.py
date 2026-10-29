@@ -1,6 +1,6 @@
 import unittest
 
-from ngram import END, START, NGram, tokenize
+from ngram import END, START, UNK, NGram, tokenize
 
 
 class TestTokenize(unittest.TestCase):
@@ -87,44 +87,77 @@ class TestCounts(unittest.TestCase):
 
 
 class TestProb(unittest.TestCase):
-    def test_mle_bigram(self):
+    def _mass(self, m, ctx):
+        words = list(m.vocab) + [END, UNK]
+        return sum(m.prob(w, ctx) for w in words)
+
+    def test_k0_matches_old_mle(self):
         m = NGram(2)
         m.train("the cat sat")
         m.train("the cat ran")
-        self.assertAlmostEqual(m.prob("cat", ("the",)), 1.0)
-        self.assertAlmostEqual(m.prob("sat", ("cat",)), 0.5)
-        self.assertAlmostEqual(m.prob("ran", ("cat",)), 0.5)
-        self.assertEqual(m.prob("dog", ("the",)), 0.0)
+        self.assertAlmostEqual(m.prob("cat", ("the",), k=0), 1.0)
+        self.assertAlmostEqual(m.prob("sat", ("cat",), k=0), 0.5)
+        self.assertAlmostEqual(m.prob("ran", ("cat",), k=0), 0.5)
+        self.assertEqual(m.prob("dog", ("the",), k=0), 0.0)
+        self.assertEqual(m.prob("cat", ("zzz",), k=0), 0.0)
 
-    def test_unseen_context_is_zero(self):
+    def test_add_one_moves_mass_off_zero(self):
+        m = NGram(2)
+        m.train("the cat sat")
+        m.train("the cat ran")
+        # vocab the/cat/sat/ran plus end plus unk = 6
+        # "the" only ever continues as cat, count 2
+        self.assertAlmostEqual(m.prob("cat", ("the",)), (2 + 1) / (2 + 6))
+        # dog was never seen so it falls into unk, and unk was never counted
+        self.assertAlmostEqual(m.prob("dog", ("the",)), (0 + 1) / (2 + 6))
+        self.assertGreater(m.prob("dog", ("the",)), 0.0)
+        self.assertAlmostEqual(m.prob("dog", ("the",)), m.prob(UNK, ("the",)))
+
+    def test_unseen_context_still_sums_to_one(self):
         m = NGram(2)
         m.train("the cat")
-        self.assertEqual(m.prob("cat", ("dog",)), 0.0)
+        self.assertAlmostEqual(self._mass(m, ("dog",)), 1.0)
+        self.assertGreater(m.prob("cat", ("dog",)), 0.0)
 
     def test_unigram_probs(self):
         m = NGram(1)
         m.train("a b a")
-        # a a b and the end token, 4 events
-        self.assertAlmostEqual(m.prob("a", ()), 0.5)
-        self.assertAlmostEqual(m.prob("b", ("ignored",)), 0.25)
-        self.assertAlmostEqual(m.prob(END, ()), 0.25)
+        # events a,a,b,end = 4. vocab a,b plus end unk = 4
+        self.assertAlmostEqual(m.prob("a", ()), (2 + 1) / (4 + 4))
+        self.assertAlmostEqual(m.prob("b", ("ignored",)), (1 + 1) / (4 + 4))
+        self.assertAlmostEqual(m.prob(END, ()), (1 + 1) / (4 + 4))
 
-    def test_known_context_sums_to_one(self):
+    def test_every_context_sums_to_one(self):
         m = NGram(3)
+        m.k = 0.5
         m.train("the cat sat on the mat")
-        ctx = ("the", "cat")
-        got = m.prob("sat", ctx) + m.prob("mat", ctx) + m.prob(END, ctx)
-        self.assertAlmostEqual(got, 1.0)
+        for ctx in [(), ("the", "cat"), ("nope", "nope"), ("mat",)]:
+            self.assertAlmostEqual(self._mass(m, ctx), 1.0)
 
     def test_long_context_gets_trimmed(self):
         m = NGram(2)
         m.train("the cat")
-        self.assertAlmostEqual(m.prob("cat", ("xx", "the")), 1.0)
+        # same context as just ("the",)
+        self.assertAlmostEqual(m.prob("cat", ("xx", "the")), m.prob("cat", ("the",)))
 
     def test_short_context_pads_with_start(self):
         m = NGram(3)
         m.train("hi there")
-        self.assertAlmostEqual(m.prob("hi", ()), 1.0)
+        self.assertAlmostEqual(m.prob("hi", ()), m.prob("hi", (START, START)))
+
+    def test_bad_k(self):
+        m = NGram(1)
+        m.train("hi")
+        with self.assertRaises(ValueError):
+            m.prob("hi", (), k=-0.1)
+        with self.assertRaises(ValueError):
+            m.prob("hi", (), k=True)
+
+    def test_untrained_still_sums(self):
+        m = NGram(4)
+        # no vocab yet so the only outcomes are end and unk
+        self.assertAlmostEqual(m.prob(END, ()) + m.prob(UNK, ()), 1.0)
+        self.assertAlmostEqual(m.prob("nope", ()), m.prob(UNK, ()))
 
 
 if __name__ == "__main__":

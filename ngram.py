@@ -6,6 +6,7 @@ _word = re.compile(r"[a-z0-9']+")
 
 START = "<s>"
 END = "</s>"
+UNK = "<unk>"
 
 
 def tokenize(text):
@@ -20,6 +21,8 @@ class NGram:
         if isinstance(n, bool) or not isinstance(n, int) or n < 1:
             raise ValueError("n has to be an int >= 1")
         self.n = n
+        self.k = 1.0
+        self.vocab = set()
         self.counts = defaultdict(lambda: defaultdict(int))
         self.ctx_tot = defaultdict(int)
 
@@ -33,6 +36,8 @@ class NGram:
             padded = list(toks) + [END]
         else:
             padded = [START] * (self.n - 1) + list(toks) + [END]
+        for t in toks:
+            self.vocab.add(t)
         span = self.n - 1
         for i in range(span, len(padded)):
             ctx = tuple(padded[i - span:i])
@@ -60,12 +65,22 @@ class NGram:
             ctx = ctx[-need:]
         return ctx
 
-    def prob(self, word, context):
-        # plain mle. unseen stuff is 0 and thats a problem for later
+    def prob(self, word, context, k=None):
+        # add-k. k=0 is the old mle which goes to 0 way too fast
+        if k is None:
+            k = self.k
+        if isinstance(k, bool) or not isinstance(k, (int, float)) or k < 0:
+            raise ValueError("k cant be negative")
         ctx = self._ctx(context)
+        if word != END and word != UNK and word not in self.vocab:
+            word = UNK
         tot = self.ctx_tot.get(ctx, 0)
-        if tot == 0:
-            return 0.0
         bag = self.counts.get(ctx)
         c = 0 if bag is None else bag.get(word, 0)
-        return c / tot
+        # real words plus end plus unk
+        V = len(self.vocab) + 2
+        if k == 0:
+            if tot == 0:
+                return 0.0
+            return c / tot
+        return (c + k) / (tot + k * V)
