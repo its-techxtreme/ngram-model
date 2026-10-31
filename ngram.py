@@ -1,3 +1,4 @@
+import random
 import re
 from collections import defaultdict
 
@@ -38,12 +39,15 @@ class NGram:
             padded = [START] * (self.n - 1) + list(toks) + [END]
         for t in toks:
             self.vocab.add(t)
+        # every suffix of the context too, so a miss can fall back to a shorter n
         span = self.n - 1
         for i in range(span, len(padded)):
-            ctx = tuple(padded[i - span:i])
             w = padded[i]
-            self.counts[ctx][w] += 1
-            self.ctx_tot[ctx] += 1
+            full = padded[i - span:i]
+            for size in range(0, self.n):
+                ctx = tuple(full[len(full) - size:])
+                self.counts[ctx][w] += 1
+                self.ctx_tot[ctx] += 1
 
     def count(self, context, word):
         ctx = tuple(context)
@@ -84,3 +88,35 @@ class NGram:
                 return 0.0
             return c / tot
         return (c + k) / (tot + k * V)
+
+    def _sample(self, ctx, rng):
+        c = tuple(ctx)
+        while True:
+            bag = self.counts.get(c)
+            tot = self.ctx_tot.get(c, 0)
+            if bag and tot:
+                words = list(bag.keys())
+                weights = [bag[w] for w in words]
+                return rng.choices(words, weights=weights, k=1)[0]
+            if len(c) == 0:
+                return None
+            c = c[1:]
+
+    def generate(self, n_words=20, seed=None, context=None):
+        if isinstance(n_words, bool) or not isinstance(n_words, int) or n_words < 0:
+            raise ValueError("n_words has to be an int >= 0")
+        rng = random.Random(seed)
+        if context is None:
+            ctx = [START] * (self.n - 1)
+        else:
+            ctx = list(self._ctx(context))
+        out = []
+        for _ in range(n_words):
+            pick = self._sample(ctx, rng)
+            if pick is None or pick == END:
+                break
+            out.append(pick)
+            ctx.append(pick)
+            if self.n > 1:
+                ctx = ctx[-(self.n - 1):]
+        return out

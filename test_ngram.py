@@ -160,5 +160,67 @@ class TestProb(unittest.TestCase):
         self.assertAlmostEqual(m.prob("nope", ()), m.prob(UNK, ()))
 
 
+class TestGenerate(unittest.TestCase):
+    def test_untrained(self):
+        m = NGram(2)
+        self.assertEqual(m.generate(10, seed=1), [])
+
+    def test_zero_words(self):
+        m = NGram(2)
+        m.train("hello there")
+        self.assertEqual(m.generate(0, seed=1), [])
+
+    def test_one_legal_path(self):
+        m = NGram(2)
+        m.train("alpha beta gamma")
+        self.assertEqual(m.generate(10, seed=0), ["alpha", "beta", "gamma"])
+
+    def test_seed_is_stable(self):
+        m = NGram(2)
+        text = "the cat sat on the mat and the cat ran to the mat"
+        m.train(text)
+        a = m.generate(15, seed=7)
+        b = m.generate(15, seed=7)
+        self.assertEqual(a, b)
+        self.assertLessEqual(len(a), 15)
+        self.assertTrue(a)
+        for w in a:
+            self.assertIn(w, m.vocab)
+
+    def test_context_and_backoff(self):
+        m = NGram(3)
+        m.train("alpha beta gamma")
+        # ("zzz", "beta") was never counted but ("beta",) was
+        self.assertEqual(m.generate(4, seed=1, context=("zzz", "beta")), ["gamma"])
+
+    def test_unigram_stays_in_vocab(self):
+        m = NGram(1)
+        m.train("red blue red red")
+        saw = False
+        for s in range(8):
+            out = m.generate(30, seed=s)
+            if out:
+                saw = True
+            for w in out:
+                self.assertIn(w, {"red", "blue"})
+        # end token can win the first draw, just not every seed
+        self.assertTrue(saw)
+
+    def test_bad_n_words(self):
+        m = NGram(1)
+        m.train("hi")
+        with self.assertRaises(ValueError):
+            m.generate(-1)
+        with self.assertRaises(ValueError):
+            m.generate(True)
+
+    def test_shorter_contexts_got_stored(self):
+        m = NGram(2)
+        m.train("a b")
+        self.assertEqual(m.count((), "a"), 1)
+        self.assertEqual(m.count((), "b"), 1)
+        self.assertEqual(m.count((), END), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
