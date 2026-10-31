@@ -221,6 +221,19 @@ class TestGenerate(unittest.TestCase):
         self.assertEqual(m.count((), "b"), 1)
         self.assertEqual(m.count((), END), 1)
 
+    def test_sentences_do_not_glue(self):
+        m = NGram(2)
+        m.train("the cat sat. the dog ran.")
+        self.assertEqual(m.count(("sat",), "the"), 0)
+        self.assertEqual(m.count(("sat",), END), 1)
+        self.assertEqual(m.count((START,), "the"), 2)
+        self.assertEqual(m.count(("dog",), "ran"), 1)
+        # decimal stays one chunk
+        m2 = NGram(2)
+        m2.train("see 3.14 now")
+        self.assertEqual(m2.count(("3",), "14"), 1)
+        self.assertEqual(m2.count(("14",), "now"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

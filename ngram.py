@@ -4,6 +4,8 @@ from collections import defaultdict
 
 # keep letters numbers and apostrophes, junk the rest
 _word = re.compile(r"[a-z0-9']+")
+# split after a letter so 3.14 stays one sentence. newlines count too
+_break = re.compile(r"(?<=[A-Za-z])[.!?]+|\n+")
 
 START = "<s>"
 END = "</s>"
@@ -28,9 +30,21 @@ class NGram:
         self.ctx_tot = defaultdict(int)
 
     def train(self, text):
-        toks = tokenize(text)
-        self.train_tokens(toks)
-        return len(toks)
+        if not isinstance(text, str):
+            raise TypeError("text has to be a string")
+        n = 0
+        used = False
+        for part in _break.split(text):
+            toks = tokenize(part)
+            if not toks:
+                continue
+            used = True
+            self.train_tokens(toks)
+            n += len(toks)
+        # punctuation-only input still closes one empty sentence
+        if not used:
+            self.train_tokens([])
+        return n
 
     def train_tokens(self, toks):
         if self.n == 1:
