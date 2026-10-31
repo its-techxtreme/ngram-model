@@ -235,5 +235,42 @@ class TestGenerate(unittest.TestCase):
         self.assertEqual(m2.count(("14",), "now"), 1)
 
 
+class TestPerplexity(unittest.TestCase):
+    def test_hand_worked_unigram(self):
+        m = NGram(1)
+        m.train("a b a")
+        # predictions for "a b": a, b, end
+        # counts a=2 b=1 end=1 total 4, V=4, k=1
+        pa, pb, pe = 3 / 8, 2 / 8, 2 / 8
+        import math
+        want = math.exp(-(math.log(pa) + math.log(pb) + math.log(pe)) / 3)
+        self.assertAlmostEqual(m.perplexity("a b"), want)
+
+    def test_in_domain_beats_junk(self):
+        m = NGram(2)
+        m.train("the cat sat on the mat. the cat ran to the mat.")
+        home = m.perplexity("the cat sat on the mat.")
+        junk = m.perplexity("purple wagons invent soup.")
+        self.assertLess(home, junk)
+        self.assertTrue(home < float("inf"))
+
+    def test_mle_blows_up_on_new_words(self):
+        m = NGram(2)
+        m.train("the cat sat")
+        self.assertLess(m.perplexity("the cat sat", k=0), float("inf"))
+        self.assertEqual(m.perplexity("totally new words", k=0), float("inf"))
+        self.assertLess(m.perplexity("totally new words", k=1), float("inf"))
+
+    def test_empty_and_bad(self):
+        m = NGram(2)
+        m.train("hello there")
+        self.assertEqual(m.perplexity(" ... "), float("inf"))
+        self.assertEqual(m.perplexity(""), float("inf"))
+        with self.assertRaises(TypeError):
+            m.perplexity(None)
+        with self.assertRaises(ValueError):
+            m.perplexity("hello", k=-1)
+
+
 if __name__ == "__main__":
     unittest.main()

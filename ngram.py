@@ -1,3 +1,4 @@
+import math
 import random
 import re
 from collections import defaultdict
@@ -134,3 +135,32 @@ class NGram:
             if self.n > 1:
                 ctx = ctx[-(self.n - 1):]
         return out
+
+    def perplexity(self, text, k=None):
+        if not isinstance(text, str):
+            raise TypeError("text has to be a string")
+        if k is None:
+            k = self.k
+        # same check prob() does, so a bad k fails before we divide
+        if isinstance(k, bool) or not isinstance(k, (int, float)) or k < 0:
+            raise ValueError("k cant be negative")
+        logp = 0.0
+        seen = 0
+        for part in _break.split(text):
+            toks = tokenize(part)
+            if not toks:
+                continue
+            if self.n == 1:
+                padded = toks + [END]
+            else:
+                padded = [START] * (self.n - 1) + toks + [END]
+            span = self.n - 1
+            for i in range(span, len(padded)):
+                p = self.prob(padded[i], tuple(padded[i - span:i]), k=k)
+                if p <= 0.0:
+                    return float("inf")
+                logp += math.log(p)
+                seen += 1
+        if seen == 0:
+            return float("inf")
+        return math.exp(-logp / seen)
