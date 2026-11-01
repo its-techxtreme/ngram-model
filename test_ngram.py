@@ -174,6 +174,9 @@ class TestGenerate(unittest.TestCase):
         m = NGram(2)
         m.train("alpha beta gamma")
         self.assertEqual(m.generate(10, seed=0), ["alpha", "beta", "gamma"])
+        # past the end token it just starts the only sentence again
+        again = m.generate(7, seed=0, keep_going=True)
+        self.assertEqual(again, ["alpha", "beta", "gamma", "alpha", "beta", "gamma", "alpha"])
 
     def test_seed_is_stable(self):
         m = NGram(2)
@@ -270,6 +273,33 @@ class TestPerplexity(unittest.TestCase):
             m.perplexity(None)
         with self.assertRaises(ValueError):
             m.perplexity("hello", k=-1)
+
+
+class TestCli(unittest.TestCase):
+    def test_notes_sample_is_stable(self):
+        import os
+        import subprocess
+        import sys
+        root = os.path.dirname(os.path.abspath(__file__))
+        cmd = [sys.executable, "main.py", "notes.txt", "-n", "3", "--words", "18", "--seed", "2", "--ppl", "notes.txt"]
+        a = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
+        b = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
+        self.assertEqual(a.returncode, 0, a.stderr)
+        self.assertEqual(a.stdout, b.stdout)
+        self.assertIn("trained on", a.stdout)
+        self.assertIn("perplexity", a.stdout)
+        lines = [ln for ln in a.stdout.splitlines() if ln.strip()]
+        words = lines[-1].split()
+        self.assertGreater(len(words), 8)
+        self.assertLessEqual(len(words), 18)
+
+    def test_missing_file(self):
+        import os
+        import subprocess
+        import sys
+        root = os.path.dirname(os.path.abspath(__file__))
+        r = subprocess.run([sys.executable, "main.py", "nope.txt"], cwd=root, capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
 
 
 if __name__ == "__main__":

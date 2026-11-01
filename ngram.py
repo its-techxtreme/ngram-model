@@ -117,7 +117,7 @@ class NGram:
                 return None
             c = c[1:]
 
-    def generate(self, n_words=20, seed=None, context=None):
+    def generate(self, n_words=20, seed=None, context=None, keep_going=False):
         if isinstance(n_words, bool) or not isinstance(n_words, int) or n_words < 0:
             raise ValueError("n_words has to be an int >= 0")
         rng = random.Random(seed)
@@ -126,10 +126,21 @@ class NGram:
         else:
             ctx = list(self._ctx(context))
         out = []
-        for _ in range(n_words):
+        blanks = 0
+        while len(out) < n_words:
             pick = self._sample(ctx, rng)
-            if pick is None or pick == END:
+            if pick is None:
                 break
+            if pick == END:
+                if not keep_going:
+                    break
+                blanks += 1
+                # a few empty draws in a row means the model has nothing else to say
+                if blanks > 4:
+                    break
+                ctx = [START] * (self.n - 1)
+                continue
+            blanks = 0
             out.append(pick)
             ctx.append(pick)
             if self.n > 1:
