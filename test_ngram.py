@@ -238,6 +238,34 @@ class TestGenerate(unittest.TestCase):
         self.assertEqual(m2.count(("14",), "now"), 1)
 
 
+class TestRare(unittest.TestCase):
+    def test_hapax_becomes_unk(self):
+        m = NGram(1)
+        self.assertEqual(m.train("cat cat dog mouse cat", min_count=2), 5)
+        self.assertIn("cat", m.vocab)
+        self.assertNotIn("dog", m.vocab)
+        self.assertNotIn("mouse", m.vocab)
+        self.assertEqual(m.count((), "cat"), 3)
+        self.assertEqual(m.count((), UNK), 2)
+        self.assertEqual(m.count((), "dog"), 0)
+        # dog was never stored, so it reads as unk
+        self.assertAlmostEqual(m.prob("dog", ()), m.prob(UNK, ()))
+
+    def test_min_count_one_keeps_them(self):
+        m = NGram(2)
+        m.train("one cat")
+        self.assertIn("one", m.vocab)
+        self.assertIn("cat", m.vocab)
+        self.assertNotIn(UNK, m.vocab)
+
+    def test_bad_min_count(self):
+        m = NGram(1)
+        with self.assertRaises(ValueError):
+            m.train("hi", min_count=0)
+        with self.assertRaises(ValueError):
+            m.train("hi", min_count=True)
+
+
 class TestPerplexity(unittest.TestCase):
     def test_hand_worked_unigram(self):
         m = NGram(1)

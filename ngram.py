@@ -30,21 +30,30 @@ class NGram:
         self.counts = defaultdict(lambda: defaultdict(int))
         self.ctx_tot = defaultdict(int)
 
-    def train(self, text):
+    def train(self, text, min_count=1):
         if not isinstance(text, str):
             raise TypeError("text has to be a string")
-        n = 0
-        used = False
+        if isinstance(min_count, bool) or not isinstance(min_count, int) or min_count < 1:
+            raise ValueError("min_count has to be an int >= 1")
+        parts = []
         for part in _break.split(text):
             toks = tokenize(part)
-            if not toks:
-                continue
-            used = True
+            if toks:
+                parts.append(toks)
+        # one-off words become unk so the bucket actually has a count
+        if min_count > 1 and parts:
+            freq = defaultdict(int)
+            for toks in parts:
+                for t in toks:
+                    freq[t] += 1
+            parts = [[t if freq[t] >= min_count else UNK for t in toks] for toks in parts]
+        if not parts:
+            self.train_tokens([])
+            return 0
+        n = 0
+        for toks in parts:
             self.train_tokens(toks)
             n += len(toks)
-        # punctuation-only input still closes one empty sentence
-        if not used:
-            self.train_tokens([])
         return n
 
     def train_tokens(self, toks):
@@ -96,8 +105,8 @@ class NGram:
         tot = self.ctx_tot.get(ctx, 0)
         bag = self.counts.get(ctx)
         c = 0 if bag is None else bag.get(word, 0)
-        # real words plus end plus unk
-        V = len(self.vocab) + 2
+        # end and unk once each, even if unk showed up as a real token
+        V = len(self.vocab | {END, UNK})
         if k == 0:
             if tot == 0:
                 return 0.0
