@@ -302,6 +302,52 @@ class TestPerplexity(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.perplexity("hello", k=-1)
 
+    def test_mix_saves_a_miss(self):
+        m = NGram(2)
+        m.train("the cat sat. the cat ran.")
+        # "sat" is not how this text starts, so the plain bigram is 0
+        plain = m.perplexity("sat the", k=0, interpolated=False)
+        mixed = m.perplexity("sat the", k=0, interpolated=True)
+        self.assertEqual(plain, float("inf"))
+        self.assertLess(mixed, float("inf"))
+
+
+class TestMix(unittest.TestCase):
+    def _support(self, m):
+        return m.vocab | {END, UNK}
+
+    def test_hand_number(self):
+        m = NGram(2)
+        m.train("a b")
+        # k=0 unigram b is 1/3, bigram b given a is 1, weights 1/3 and 2/3
+        self.assertAlmostEqual(m.mix("b", ("a",), k=0), (1.0 / 3) * (1.0 / 3) + (2.0 / 3) * 1.0)
+
+    def test_sums_to_one(self):
+        m = NGram(3)
+        m.k = 0.4
+        m.train("the cat sat on the mat. the cat ran.")
+        for ctx in [(), ("the",), ("the", "cat"), ("no", "way")]:
+            mass = sum(m.mix(w, ctx) for w in self._support(m))
+            self.assertAlmostEqual(mass, 1.0)
+
+    def test_all_weight_on_top_matches_prob(self):
+        m = NGram(2)
+        m.train("the cat sat. the dog sat.")
+        m.set_weights([0.0, 1.0])
+        self.assertAlmostEqual(m.mix("sat", ("cat",)), m.prob("sat", ("cat",)))
+        m.set_weights([1.0, 0.0])
+        # unigram view
+        self.assertAlmostEqual(m.mix("sat", ("cat",), k=0), m._order_prob("sat", (), 0))
+
+    def test_bad_weights(self):
+        m = NGram(2)
+        with self.assertRaises(ValueError):
+            m.set_weights([0.2, 0.2])
+        with self.assertRaises(ValueError):
+            m.set_weights([1.0])
+        with self.assertRaises(ValueError):
+            m.set_weights([-0.2, 1.2])
+
 
 class TestCli(unittest.TestCase):
     def test_notes_sample_is_stable(self):

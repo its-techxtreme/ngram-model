@@ -29,6 +29,7 @@ class NGram:
         self.vocab = set()
         self.counts = defaultdict(lambda: defaultdict(int))
         self.ctx_tot = defaultdict(int)
+        self._w = None
 
     def train(self, text, min_count=1):
         if not isinstance(text, str):
@@ -93,13 +94,15 @@ class NGram:
             ctx = ctx[-need:]
         return ctx
 
-    def prob(self, word, context, k=None):
-        # add-k. k=0 is the old mle which goes to 0 way too fast
+    def _check_k(self, k):
         if k is None:
             k = self.k
         if isinstance(k, bool) or not isinstance(k, (int, float)) or k < 0:
             raise ValueError("k cant be negative")
-        ctx = self._ctx(context)
+        return k
+
+    def _order_prob(self, word, ctx, k):
+        ctx = tuple(ctx)
         if word != END and word != UNK and word not in self.vocab:
             word = UNK
         tot = self.ctx_tot.get(ctx, 0)
@@ -112,6 +115,46 @@ class NGram:
                 return 0.0
             return c / tot
         return (c + k) / (tot + k * V)
+
+    def prob(self, word, context, k=None):
+        # add-k at the full order only. k=0 is the old mle
+        k = self._check_k(k)
+        return self._order_prob(word, self._ctx(context), k)
+
+    def weights(self):
+        if self._w is not None:
+            return list(self._w)
+        # longer context gets more say. n=2 is 1/3 unigram and 2/3 bigram
+        raw = [i + 1 for i in range(self.n)]
+        s = float(sum(raw))
+        return [x / s for x in raw]
+
+    def set_weights(self, ws):
+        ws = list(ws)
+        if len(ws) != self.n:
+            raise ValueError("need %d weights for this n" % self.n)
+        total = 0.0
+        for w in ws:
+            if isinstance(w, bool) or not isinstance(w, (int, float)) or w < 0:
+                raise ValueError("weights have to be >= 0")
+            total += float(w)
+        if abs(total - 1.0) > 1e-6:
+            raise ValueError("weights have to sum to 1")
+        self._w = [float(w) for w in ws]
+
+    def mix(self, word, context, k=None):
+        # blend every order so a missed trigram can still use the bigram
+        k = self._check_k(k)
+        ctx = self._ctx(context)
+        lam = self.weights()
+        got = 0.0
+        for i, w in enumerate(lam):
+            if i == 0:
+                c = ()
+            else:
+                c = ctx[-i:]
+            got += w * self._order_prob(word, c, k)
+        return got
 
     def _sample(self, ctx, rng):
         c = tuple(ctx)
@@ -156,14 +199,10 @@ class NGram:
                 ctx = ctx[-(self.n - 1):]
         return out
 
-    def perplexity(self, text, k=None):
+    def perplexity(self, text, k=None, interpolated=True):
         if not isinstance(text, str):
             raise TypeError("text has to be a string")
-        if k is None:
-            k = self.k
-        # same check prob() does, so a bad k fails before we divide
-        if isinstance(k, bool) or not isinstance(k, (int, float)) or k < 0:
-            raise ValueError("k cant be negative")
+        k = self._check_k(k)
         logp = 0.0
         seen = 0
         for part in _break.split(text):
@@ -176,7 +215,11 @@ class NGram:
                 padded = [START] * (self.n - 1) + toks + [END]
             span = self.n - 1
             for i in range(span, len(padded)):
-                p = self.prob(padded[i], tuple(padded[i - span:i]), k=k)
+                ctx = tuple(padded[i - span:i])
+                if interpolated:
+                    p = self.mix(padded[i], ctx, k=k)
+                else:
+                    p = self.prob(padded[i], ctx, k=k)
                 if p <= 0.0:
                     return float("inf")
                 logp += math.log(p)
