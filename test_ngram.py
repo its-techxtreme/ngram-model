@@ -349,6 +349,25 @@ class TestMix(unittest.TestCase):
             m.set_weights([-0.2, 1.2])
 
 
+class TestNext(unittest.TestCase):
+    def test_top_after_the(self):
+        m = NGram(2)
+        m.train("the cat sat. the cat ran. the dog sat.")
+        rows = m.next_words(("the",), limit=3, k=0)
+        self.assertEqual(rows[0][1], "cat")
+        probs = [p for p, w in rows]
+        self.assertEqual(probs, sorted(probs, reverse=True))
+        self.assertEqual(len(rows), 3)
+
+    def test_bad_limit(self):
+        m = NGram(1)
+        m.train("hi")
+        with self.assertRaises(ValueError):
+            m.next_words(limit=0)
+        with self.assertRaises(ValueError):
+            m.next_words(limit=True)
+
+
 class TestCli(unittest.TestCase):
     def test_notes_sample_is_stable(self):
         import os

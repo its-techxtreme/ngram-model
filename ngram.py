@@ -156,6 +156,15 @@ class NGram:
             got += w * self._order_prob(word, c, k)
         return got
 
+    def next_words(self, context=None, limit=5, k=None):
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise ValueError("limit has to be an int >= 1")
+        words = [w for w in self.vocab if w != UNK]
+        words.append(END)
+        rows = [(self.mix(w, context, k=k), w) for w in words]
+        rows.sort(key=lambda t: (-t[0], t[1]))
+        return rows[:limit]
+
     def _sample(self, ctx, rng):
         c = tuple(ctx)
         while True:
