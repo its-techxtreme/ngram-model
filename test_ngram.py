@@ -1,6 +1,6 @@
 import unittest
 
-from ngram import END, START, UNK, NGram, tokenize
+from ngram import END, START, UNK, NGram, join_sents, tokenize
 
 
 class TestTokenize(unittest.TestCase):
@@ -177,6 +177,47 @@ class TestGenerate(unittest.TestCase):
         # past the end token it just starts the only sentence again
         again = m.generate(7, seed=0, keep_going=True)
         self.assertEqual(again, ["alpha", "beta", "gamma", "alpha", "beta", "gamma", "alpha"])
+        # sentence helper keeps going until the word budget, same path
+        self.assertEqual(
+            m.generate_sents(10, seed=0),
+            [
+                ["alpha", "beta", "gamma"],
+                ["alpha", "beta", "gamma"],
+                ["alpha", "beta", "gamma"],
+                ["alpha"],
+            ],
+        )
+
+    def test_smooth_stays_in_vocab(self):
+        m = NGram(3)
+        m.train("the cat sat on the mat. the cat ran to the mat. the dog sat on the mat.")
+        a = m.generate(16, seed=9, keep_going=True, smooth=True)
+        b = m.generate(16, seed=9, keep_going=True, smooth=True)
+        self.assertEqual(a, b)
+        self.assertEqual(len(a), 16)
+        for w in a:
+            self.assertIn(w, m.vocab)
+            self.assertNotEqual(w, UNK)
+
+    def test_smooth_prefers_the_common_word(self):
+        m = NGram(2)
+        # x and y follow "a" once each, but y is all over the rest
+        m.train("a x. a y. " + " ".join(["y."] * 12))
+        self.assertEqual(m.count(("a",), "x"), 1)
+        self.assertEqual(m.count(("a",), "y"), 1)
+        raw = 0
+        sm = 0
+        for s in range(100):
+            if m.generate(1, seed=s, context=("a",), smooth=False) == ["y"]:
+                raw += 1
+            if m.generate(1, seed=s, context=("a",), smooth=True) == ["y"]:
+                sm += 1
+        self.assertGreater(sm, raw)
+
+    def test_join_sents(self):
+        self.assertEqual(join_sents([["the", "cat"], ["sat"]]), "the cat. sat.")
+        self.assertEqual(join_sents([]), "")
+        self.assertEqual(join_sents([[]]), "")
 
     def test_seed_is_stable(self):
         m = NGram(2)

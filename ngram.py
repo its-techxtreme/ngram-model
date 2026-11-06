@@ -19,6 +19,13 @@ def tokenize(text):
     return _word.findall(text.lower())
 
 
+def join_sents(sents):
+    bits = [" ".join(s) for s in sents if s]
+    if not bits:
+        return ""
+    return ". ".join(bits) + "."
+
+
 class NGram:
     def __init__(self, n=2):
         # bool is an int and we dont want n=True sneaking in
@@ -178,7 +185,32 @@ class NGram:
                 return None
             c = c[1:]
 
-    def generate(self, n_words=20, seed=None, context=None, keep_going=False):
+    def _sample_mix(self, ctx, rng):
+        # stay on a context we actually counted, but break ties with the mix
+        c = tuple(ctx)
+        bag = None
+        while True:
+            found = self.counts.get(c)
+            if found and self.ctx_tot.get(c, 0):
+                bag = found
+                break
+            if len(c) == 0:
+                return None
+            c = c[1:]
+        words = [w for w in bag.keys() if w != UNK]
+        if not words:
+            return None
+        weights = [self.mix(w, ctx, k=0) for w in words]
+        if sum(weights) <= 0:
+            weights = [bag[w] for w in words]
+        return rng.choices(words, weights=weights, k=1)[0]
+
+    def _draw(self, ctx, rng, smooth):
+        if smooth:
+            return self._sample_mix(ctx, rng)
+        return self._sample(ctx, rng)
+
+    def generate(self, n_words=20, seed=None, context=None, keep_going=False, smooth=False):
         if isinstance(n_words, bool) or not isinstance(n_words, int) or n_words < 0:
             raise ValueError("n_words has to be an int >= 0")
         rng = random.Random(seed)
@@ -189,7 +221,7 @@ class NGram:
         out = []
         blanks = 0
         while len(out) < n_words:
-            pick = self._sample(ctx, rng)
+            pick = self._draw(ctx, rng, smooth)
             if pick is None:
                 break
             if pick == END:
@@ -207,6 +239,34 @@ class NGram:
             if self.n > 1:
                 ctx = ctx[-(self.n - 1):]
         return out
+
+    def generate_sents(self, n_words=20, seed=None, smooth=False, max_sents=12):
+        if isinstance(n_words, bool) or not isinstance(n_words, int) or n_words < 0:
+            raise ValueError("n_words has to be an int >= 0")
+        rng = random.Random(seed)
+        sents = []
+        got = 0
+        stalls = 0
+        while got < n_words and len(sents) < max_sents:
+            ctx = [START] * (self.n - 1)
+            cur = []
+            while got + len(cur) < n_words:
+                pick = self._draw(ctx, rng, smooth)
+                if pick is None or pick == END:
+                    break
+                cur.append(pick)
+                ctx.append(pick)
+                if self.n > 1:
+                    ctx = ctx[-(self.n - 1):]
+            if not cur:
+                stalls += 1
+                if stalls > 4:
+                    break
+                continue
+            stalls = 0
+            sents.append(cur)
+            got += len(cur)
+        return sents
 
     def perplexity(self, text, k=None, interpolated=True):
         if not isinstance(text, str):
