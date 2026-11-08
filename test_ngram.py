@@ -426,6 +426,21 @@ class TestCli(unittest.TestCase):
         words = lines[-1].split()
         self.assertGreater(len(words), 8)
         self.assertLessEqual(len(words), 18)
+        self.assertIn(".", lines[-1])
+
+    def test_next_flag(self):
+        import os
+        import subprocess
+        import sys
+        root = os.path.dirname(os.path.abspath(__file__))
+        cmd = [sys.executable, "main.py", "notes.txt", "--next", "the notes", "--words", "10", "--seed", "1"]
+        r = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("next:", r.stdout)
+        # the sample stays on the last line, after the ranking
+        lines = [ln for ln in r.stdout.splitlines() if ln.strip()]
+        self.assertTrue(lines[-1].endswith("."))
+        self.assertLess(r.stdout.index("next:"), r.stdout.rindex(lines[-1]))
 
     def test_missing_file(self):
         import os
