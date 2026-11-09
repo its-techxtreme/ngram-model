@@ -172,20 +172,33 @@ class NGram:
         rows.sort(key=lambda t: (-t[0], t[1]))
         return rows[:limit]
 
-    def _sample(self, ctx, rng):
+    def _check_temp(self, temperature):
+        if temperature is None:
+            temperature = 1.0
+        if isinstance(temperature, bool) or not isinstance(temperature, (int, float)) or temperature <= 0:
+            raise ValueError("temperature has to be > 0")
+        return float(temperature)
+
+    def _apply_temp(self, weights, temperature):
+        # 1 has to stay exact or the old seeds would drift
+        if temperature == 1.0:
+            return weights
+        return [float(w) ** (1.0 / temperature) for w in weights]
+
+    def _sample(self, ctx, rng, temperature=1.0):
         c = tuple(ctx)
         while True:
             bag = self.counts.get(c)
             tot = self.ctx_tot.get(c, 0)
             if bag and tot:
                 words = list(bag.keys())
-                weights = [bag[w] for w in words]
+                weights = self._apply_temp([bag[w] for w in words], temperature)
                 return rng.choices(words, weights=weights, k=1)[0]
             if len(c) == 0:
                 return None
             c = c[1:]
 
-    def _sample_mix(self, ctx, rng):
+    def _sample_mix(self, ctx, rng, temperature=1.0):
         # stay on a context we actually counted, but break ties with the mix
         c = tuple(ctx)
         bag = None
@@ -203,16 +216,18 @@ class NGram:
         weights = [self.mix(w, ctx, k=0) for w in words]
         if sum(weights) <= 0:
             weights = [bag[w] for w in words]
+        weights = self._apply_temp(weights, temperature)
         return rng.choices(words, weights=weights, k=1)[0]
 
-    def _draw(self, ctx, rng, smooth):
+    def _draw(self, ctx, rng, smooth, temperature=1.0):
         if smooth:
-            return self._sample_mix(ctx, rng)
-        return self._sample(ctx, rng)
+            return self._sample_mix(ctx, rng, temperature)
+        return self._sample(ctx, rng, temperature)
 
-    def generate(self, n_words=20, seed=None, context=None, keep_going=False, smooth=False):
+    def generate(self, n_words=20, seed=None, context=None, keep_going=False, smooth=False, temperature=1.0):
         if isinstance(n_words, bool) or not isinstance(n_words, int) or n_words < 0:
             raise ValueError("n_words has to be an int >= 0")
+        temperature = self._check_temp(temperature)
         rng = random.Random(seed)
         if context is None:
             ctx = [START] * (self.n - 1)
@@ -221,7 +236,7 @@ class NGram:
         out = []
         blanks = 0
         while len(out) < n_words:
-            pick = self._draw(ctx, rng, smooth)
+            pick = self._draw(ctx, rng, smooth, temperature)
             if pick is None:
                 break
             if pick == END:
@@ -240,9 +255,10 @@ class NGram:
                 ctx = ctx[-(self.n - 1):]
         return out
 
-    def generate_sents(self, n_words=20, seed=None, smooth=False, max_sents=12):
+    def generate_sents(self, n_words=20, seed=None, smooth=False, max_sents=12, temperature=1.0):
         if isinstance(n_words, bool) or not isinstance(n_words, int) or n_words < 0:
             raise ValueError("n_words has to be an int >= 0")
+        temperature = self._check_temp(temperature)
         rng = random.Random(seed)
         sents = []
         got = 0
@@ -251,7 +267,7 @@ class NGram:
             ctx = [START] * (self.n - 1)
             cur = []
             while got + len(cur) < n_words:
-                pick = self._draw(ctx, rng, smooth)
+                pick = self._draw(ctx, rng, smooth, temperature)
                 if pick is None or pick == END:
                     break
                 cur.append(pick)

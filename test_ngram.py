@@ -214,6 +214,28 @@ class TestGenerate(unittest.TestCase):
                 sm += 1
         self.assertGreater(sm, raw)
 
+    def test_low_temperature_sticks(self):
+        m = NGram(2)
+        m.train("a x. a y. " + " ".join(["y."] * 12))
+        warm = 0
+        cold = 0
+        for s in range(80):
+            if m.generate(1, seed=s, context=("a",), smooth=True, temperature=1) == ["y"]:
+                warm += 1
+            if m.generate(1, seed=s, context=("a",), smooth=True, temperature=0.3) == ["y"]:
+                cold += 1
+        self.assertGreater(cold, warm)
+
+    def test_bad_temperature(self):
+        m = NGram(1)
+        m.train("hi")
+        with self.assertRaises(ValueError):
+            m.generate(3, temperature=0)
+        with self.assertRaises(ValueError):
+            m.generate(3, temperature=-1)
+        with self.assertRaises(ValueError):
+            m.generate_sents(3, temperature=True)
+
     def test_join_sents(self):
         self.assertEqual(join_sents([["the", "cat"], ["sat"]]), "the cat. sat.")
         self.assertEqual(join_sents([]), "")
