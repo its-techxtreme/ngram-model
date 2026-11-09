@@ -15,6 +15,7 @@ def main(argv=None):
     p.add_argument("--min-count", type=int, default=1)
     p.add_argument("--ppl", help="also score this file")
     p.add_argument("--next", help="print likely words after this phrase")
+    p.add_argument("--temp", type=float, default=1.0, help="below 1 sticks to likely words, above 1 wanders")
     p.add_argument("--raw", action="store_true", help="sample from raw counts, skip the mix")
     args = p.parse_args(argv)
 
@@ -45,7 +46,7 @@ def main(argv=None):
             name = "<end>" if w == END else w
             print("  %-12s %.3f" % (name, prob))
 
-    sents = m.generate_sents(args.words, seed=args.seed, smooth=not args.raw)
+    sents = m.generate_sents(args.words, seed=args.seed, smooth=not args.raw, temperature=args.temp)
     print(join_sents(sents))
 
 

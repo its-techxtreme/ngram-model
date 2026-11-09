@@ -465,6 +465,18 @@ class TestCli(unittest.TestCase):
         self.assertTrue(lines[-1].endswith("."))
         self.assertLess(r.stdout.index("next:"), r.stdout.rindex(lines[-1]))
 
+    def test_temp_changes_the_sample(self):
+        import os
+        import subprocess
+        import sys
+        root = os.path.dirname(os.path.abspath(__file__))
+        base = [sys.executable, "main.py", "notes.txt", "-n", "3", "--words", "20", "--seed", "2"]
+        cold = subprocess.run(base + ["--temp", "0.4"], cwd=root, capture_output=True, text=True)
+        hot = subprocess.run(base + ["--temp", "1.8"], cwd=root, capture_output=True, text=True)
+        self.assertEqual(cold.returncode, 0, cold.stderr)
+        self.assertEqual(hot.returncode, 0, hot.stderr)
+        self.assertNotEqual(cold.stdout.splitlines()[-1], hot.stdout.splitlines()[-1])
+
     def test_missing_file(self):
         import os
         import subprocess
