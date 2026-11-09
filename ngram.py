@@ -20,7 +20,13 @@ def tokenize(text):
 
 
 def join_sents(sents):
-    bits = [" ".join(s) for s in sents if s]
+    bits = []
+    for s in sents:
+        if not s:
+            continue
+        words = list(s)
+        words[0] = words[0][:1].upper() + words[0][1:]
+        bits.append(" ".join(words))
     if not bits:
         return ""
     return ". ".join(bits) + "."

@@ -237,7 +237,8 @@ class TestGenerate(unittest.TestCase):
             m.generate_sents(3, temperature=True)
 
     def test_join_sents(self):
-        self.assertEqual(join_sents([["the", "cat"], ["sat"]]), "the cat. sat.")
+        self.assertEqual(join_sents([["the", "cat"], ["sat"]]), "The cat. Sat.")
+        self.assertEqual(join_sents([["don't", "stop"]]), "Don't stop.")
         self.assertEqual(join_sents([]), "")
         self.assertEqual(join_sents([[]]), "")
 
